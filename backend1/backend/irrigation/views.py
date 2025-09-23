@@ -121,7 +121,6 @@ class AccesoValidateView(APIView):
 class SensorViewSet(viewsets.ModelViewSet):
     queryset = Sensor.objects.all().order_by('-fecha_registro')
     serializer_class = SensorSerializer
-    permission_classes = [permissions.IsAuthenticated]
 
     @action(detail=True, methods=['post'])
     def toggle(self, request, pk=None):
@@ -193,9 +192,11 @@ class LecturasHumedadList(generics.ListAPIView):
     serializer_class = LecturaSensorSerializer
 
     def get_queryset(self):
-        # Filtra solo sensores tipo humedad y lecturas recientes
-        humedad_sensores = Sensor.objects.filter(tipo=Sensor.HUMEDAD)
-        return LecturaSensor.objects.filter(sensor__in=humedad_sensores).order_by('-fecha_registro')
+        queryset = LecturaSensor.objects.all().order_by('-fecha_registro')
+        cultivo_id = self.request.query_params.get('cultivo')
+        if cultivo_id is not None:
+            queryset = queryset.filter(cultivo_id=cultivo_id)
+        return queryset
     
 class EstadisticasHumedadSemanal(APIView):
     def get(self, request):

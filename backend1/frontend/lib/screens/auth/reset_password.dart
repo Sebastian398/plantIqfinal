@@ -3,7 +3,6 @@ import 'register_screen.dart';
 import 'package:plantiq/main.dart';
 import '../dashboard/dashboard_screen.dart';
 import '../auth/login_screen.dart';
-
 import 'package:plantiq/widgets/theme_logo.dart';
 import 'package:plantiq/generated/l10n.dart';
 

@@ -131,9 +131,11 @@ class RegistroRiegoSerializer(serializers.ModelSerializer):
         fields = ['id', 'sensor', 'usuario', 'inicio', 'duracion_minutos', 'activo']
 
 class LecturaSensorSerializer(serializers.ModelSerializer):
+    tipo = serializers.CharField(source='sensor.tipo', read_only=True)
+    
     class Meta:
         model = LecturaSensor
-        fields = ['id', 'sensor', 'valor', 'fecha_registro']  
+        fields = ['id', 'sensor', 'valor', 'fecha_registro', 'cultivo', 'tipo']  
 
 class CultivoSerializer(serializers.ModelSerializer):
     programaciones = ProgramacionRiegoSerializer(many=True, read_only=True)

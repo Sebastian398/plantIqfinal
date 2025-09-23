@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'dart:convert'; // Para jsonEncode
-
+import 'dart:convert';
 import 'register_screen.dart';
-import '../dashboard/dashboard_screen.dart';
 import '../auth/login_screen.dart';
 import 'package:plantiq/widgets/theme_logo.dart';
 import 'package:plantiq/main.dart';
 import 'package:plantiq/generated/l10n.dart';
+import '../auth/reset_password.dart';
 
 class SimpleHoverButton extends StatefulWidget {
   final VoidCallback onTap;
@@ -90,7 +89,6 @@ class _MailResetScreen extends State<MailResetScreen> {
         body: jsonEncode({'email': email}),
       );
       if (response.statusCode == 200) {
-        // Opcional: parsear respuesta si backend envía confirmación
         return true;
       } else {
         return false;
@@ -111,20 +109,18 @@ class _MailResetScreen extends State<MailResetScreen> {
         _isLoading = false;
       });
       if (success) {
-        // Navegar a Dashboard solo si éxito
+        // Navegar a reset_password solo si éxito
         if (!mounted) return;
         Navigator.pushReplacement(
           context,
-          MaterialPageRoute(builder: (context) => const DashboardScreen()),
+          MaterialPageRoute(builder: (context) => const ResetPasswordScreen()),
         );
       } else {
         // Mostrar error al usuario
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(localizations.resetError),
-          ),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(localizations.resetError)));
       }
     }
   }
@@ -215,7 +211,9 @@ class _MailResetScreen extends State<MailResetScreen> {
                                       ),
                                       child: Text(
                                         localizations.sendEmail,
-                                        style: Theme.of(context).textTheme.bodyMedium,
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.bodyMedium,
                                       ),
                                     ),
                                   ),
@@ -266,7 +264,8 @@ class _MailResetScreen extends State<MailResetScreen> {
                                         Navigator.push(
                                           context,
                                           MaterialPageRoute(
-                                            builder: (context) => const LoginScreen(),
+                                            builder: (context) =>
+                                                const LoginScreen(),
                                           ),
                                         );
                                       },

@@ -3,8 +3,15 @@ import 'package:http/http.dart' as http;
 import 'package:plantiq/models/cultivo.dart';
 import '../constants.dart';
 import '../models/programacion_riego.dart';
+import '../models/Riego.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiService {
+  static Future<String?> _getToken() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString('auth_token');
+  }
+
   static Future<http.Response> registerUser(
     String firstName,
     String lastName,
@@ -119,5 +126,35 @@ class ApiService {
     return response.statusCode == 201;
   }
 
-  
+  static Future<List<LecturaSensor>> getLecturasSensores({
+    int? cultivoId,
+  }) async {
+    final token = await _getToken();
+    if (token == null) {
+      throw Exception('Token no encontrado, requiere login');
+    }
+
+    // Armar URL con parámetro cultivo si está definido
+    String url = '$baseUrl/api/lecturas_humedad/';
+    if (cultivoId != null) {
+      url += '?cultivo=$cultivoId';
+    }
+
+    final response = await http.get(
+      Uri.parse(url),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+    );
+    print('Response body: ${response.body}');
+    if (response.statusCode == 200) {
+      final List<dynamic> jsonList = jsonDecode(response.body);
+      return jsonList.map((json) => LecturaSensor.fromJson(json)).toList();
+    } else {
+      throw Exception(
+        'Error al cargar lecturas de sensores: ${response.statusCode}',
+      );
+    }
+  }
 }

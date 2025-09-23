@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
-import 'package:plantiq/generated/l10n.dart'; 
-import '../../models/cultivo.dart'; 
-import '../../models/riegos.dart';
+import 'package:plantiq/generated/l10n.dart';
+import '../../models/cultivo.dart';
+import '../../models/Riego.dart';
 import '../../services/api_service.dart';
 
 class StatisticsTab extends StatefulWidget {
@@ -14,6 +14,7 @@ class StatisticsTab extends StatefulWidget {
 
 class _StatisticsTabState extends State<StatisticsTab> {
   late Future<List<Cultivo1>> futureCultivos;
+  Future<List<LecturaSensor>>? futureLecturas;
   Cultivo1? selectedCultivo;
   String chartType = 'line';
 
@@ -21,6 +22,12 @@ class _StatisticsTabState extends State<StatisticsTab> {
   void initState() {
     super.initState();
     futureCultivos = ApiService.getCultivos1();
+    // futureLecturas no se carga aquí para evitar carga al inicio sin cultivo
+  }
+
+  void cargarLecturas(int cultivoId) {
+    futureLecturas = ApiService.getLecturasSensores(cultivoId: cultivoId);
+    setState(() {});
   }
 
   @override
@@ -32,23 +39,25 @@ class _StatisticsTabState extends State<StatisticsTab> {
       backgroundColor: colors.surface,
       body: FutureBuilder<List<Cultivo1>>(
         future: futureCultivos,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
+        builder: (context, cultivoSnapshot) {
+          if (cultivoSnapshot.connectionState == ConnectionState.waiting) {
             return Center(
               child: CircularProgressIndicator(color: colors.tertiary),
             );
-          } else if (snapshot.hasError) {
-            return Center(child: Text('Error: ${snapshot.error}'));
-          } else if (!snapshot.hasData || snapshot.data!.isEmpty) {
+          } else if (cultivoSnapshot.hasError) {
+            return Center(child: Text('Error: ${cultivoSnapshot.error}'));
+          } else if (!cultivoSnapshot.hasData ||
+              cultivoSnapshot.data!.isEmpty) {
             return Center(child: Text(loc.noCrops));
           }
-          final cultivos = snapshot.data!;
-          return Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              children: [
-                // Selección de lote y tipo de gráfica
-                Row(
+
+          final cultivos = cultivoSnapshot.data!;
+
+          return Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
                   children: [
                     Expanded(
                       child: Container(
@@ -67,16 +76,21 @@ class _StatisticsTabState extends State<StatisticsTab> {
                             dropdownColor: colors.surface,
                             style: Theme.of(context).textTheme.bodyLarge,
                             value: selectedCultivo,
-                            items: cultivos.map((c) {
-                              return DropdownMenuItem<Cultivo1>(
-                                value: c,
-                                child: Text(c.nombreCultivo),
-                              );
-                            }).toList(),
+                            items: cultivos
+                                .map(
+                                  (c) => DropdownMenuItem<Cultivo1>(
+                                    value: c,
+                                    child: Text(c.nombreCultivo),
+                                  ),
+                                )
+                                .toList(),
                             onChanged: (c) {
                               setState(() {
                                 selectedCultivo = c;
                               });
+                              if (c != null) {
+                                cargarLecturas(c.id);
+                              }
                             },
                           ),
                         ),
@@ -121,288 +135,165 @@ class _StatisticsTabState extends State<StatisticsTab> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                // Instrucción si no hay lote seleccionado
-                if (selectedCultivo == null)
-                  Expanded(
-                    child: Center(
-                      child: Text(
-                        loc.selectPlotInstruction,
-                        style: TextStyle(color: colors.tertiary),
-                      ),
-                    ),
-                  )
-                else
-                  Expanded(child: _buildCharts(selectedCultivo!, loc)),
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: ElevatedButton(
-                    onPressed: selectedCultivo != null
-                        ? () {
-                            print(
-                              '${loc.activateSystemForPlot} ${selectedCultivo!.nombreCultivo}',
+              ),
+              Expanded(
+                child: futureLecturas == null
+                    ? Center(child: Text(loc.selectPlotInstruction))
+                    : FutureBuilder<List<LecturaSensor>>(
+                        future: futureLecturas,
+                        builder: (context, lecturaSnapshot) {
+                          if (lecturaSnapshot.connectionState ==
+                              ConnectionState.waiting) {
+                            return Center(
+                              child: CircularProgressIndicator(
+                                color: colors.tertiary,
+                              ),
                             );
+                          } else if (lecturaSnapshot.hasError) {
+                            return Center(
+                              child: Text('Error: ${lecturaSnapshot.error}'),
+                            );
+                          } else if (!lecturaSnapshot.hasData ||
+                              lecturaSnapshot.data!.isEmpty) {
+                            return Center(child: Text('No hay datos'));
                           }
-                        : null,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: colors.primary,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 30,
-                        vertical: 20,
+
+                          final lecturas = lecturaSnapshot.data!;
+                          final humedadLecturas = lecturas
+                              .where((l) => l.tipoSensor == 'humedad')
+                              .toList();
+                          final temperaturaLecturas = lecturas
+                              .where((l) => l.tipoSensor == 'temperatura')
+                              .toList();
+
+                          print('Lecturas recibidas (${lecturas.length}):');
+                          lecturas.forEach(
+                            (l) => print(
+                              'id:${l.id} tipo:${l.tipoSensor} valor:${l.valor}',
+                            ),
+                          );
+
+                          return ListView(
+                            padding: const EdgeInsets.all(12),
+                            children: [
+                              Text(
+                                loc.humidity,
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
+                              SizedBox(
+                                height: 250,
+                                child: _buildChart(
+                                  humedadLecturas,
+                                  Colors.blueAccent,
+                                ),
+                              ),
+                              const SizedBox(height: 20),
+                              Text(
+                                loc.temperature,
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
+                              SizedBox(
+                                height: 250,
+                                child: _buildChart(
+                                  temperaturaLecturas,
+                                  Colors.greenAccent,
+                                ),
+                              ),
+                            ],
+                          );
+                        },
                       ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                    child: Text(
-                      loc.activate,
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           );
         },
       ),
     );
   }
 
-  // Ejemplo gráfica radial para un riego
-  Widget buildRadialBarChart(Riego riego, {required bool isPh}) {
-    final maxValue = isPh ? 14.0 : 100.0;
-    final value = isPh ? (riego.ph ?? 0) : (riego.humedad ?? 0);
-    return SizedBox(
-      width: 100,
-      height: 250,
-      child: PieChart(
-        PieChartData(
-          centerSpaceRadius: 35,
-          sectionsSpace: 3,
-          sections: [
-            PieChartSectionData(
-              value: value.toDouble(),
-              color: isPh ? Colors.greenAccent : Colors.blueAccent,
-              radius: 55,
-              title: value.toStringAsFixed(1),
-              titleStyle: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-                fontSize: 16,
-              ),
-            ),
-            PieChartSectionData(
-              value: maxValue - value.toDouble(),
-              color: Colors.grey.shade800,
-              radius: 55,
-              title: '',
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget _buildChart(List<LecturaSensor> lecturas, Color color) {
+    if (lecturas.isEmpty) return Center(child: Text('No hay datos'));
 
-  Widget _buildCharts(Cultivo1 cultivo, AppLocalizations loc) {
-    final riegosToShow = cultivo.programaciones;
-
-    if (chartType == 'radialBar') {
-      return ListView.builder(
-        padding: const EdgeInsets.all(12),
-        itemCount: riegosToShow.length,
-        itemBuilder: (context, index) {
-          final riego = riegosToShow[index];
-          final colors = Theme.of(context).colorScheme;
-          return Card(
-            color: colors.surface,
-            margin: const EdgeInsets.symmetric(vertical: 12),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            elevation: 6,
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                children: [
-                  Text(
-                    'Riego ${riego.nombre ?? loc.unnamed}',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          children: [
-                            Text(
-                              loc.humidity,
-                              style: Theme.of(context).textTheme.bodyLarge,
-                            ),
-                            const SizedBox(height: 8),
-                            buildRadialBarChart(riego, isPh: false),
-                          ],
-                        ),
-                      ),
-                      Expanded(
-                        child: Column(
-                          children: [
-                            Text(
-                              loc.temperature,
-                              style: Theme.of(context).textTheme.bodyLarge,
-                            ),
-                            const SizedBox(height: 8),
-                            buildRadialBarChart(riego, isPh: true),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      );
+    final spots = <FlSpot>[];
+    for (int i = 0; i < lecturas.length; i++) {
+      spots.add(FlSpot(i.toDouble(), lecturas[i].valor));
     }
 
-    // Para líneas o barras
-    return ListView.builder(
-      padding: const EdgeInsets.all(12),
-      itemCount: riegosToShow.length,
-      itemBuilder: (context, index) {
-        final riego = riegosToShow[index];
-        final colors = Theme.of(context).colorScheme;
-        return Card(
-          color: colors.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          elevation: 4,
-          margin: const EdgeInsets.symmetric(vertical: 10),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(loc.humidity, style: Theme.of(context).textTheme.titleLarge),
-                SizedBox(
-                  height: 250,
-                  child: chartType == 'bar'
-                      ? BarChart(
-                          BarChartData(
-                            barGroups: [
-                              BarChartGroupData(
-                                x: 0,
-                                barRods: [
-                                  BarChartRodData(
-                                    toY: riego.humedad?.toDouble() ?? 0,
-                                    width: 16,
-                                    color: Colors.blueAccent,
-                                  ),
-                                ],
-                              ),
-                            ],
-                            titlesData: FlTitlesData(
-                              bottomTitles: AxisTitles(
-                                sideTitles: SideTitles(showTitles: false),
-                              ),
-                              leftTitles: AxisTitles(
-                                sideTitles: SideTitles(showTitles: true),
-                              ),
-                            ),
-                            borderData: FlBorderData(show: false),
-                          ),
-                        )
-                      : LineChart(
-                          LineChartData(
-                            lineBarsData: [
-                              LineChartBarData(
-                                spots: [FlSpot(0, riego.humedad?.toDouble() ?? 0)],
-                                isCurved: true,
-                                color: Colors.blueAccent,
-                                barWidth: 3,
-                                dotData: FlDotData(show: true),
-                                belowBarData: BarAreaData(
-                                  show: true,
-                                  color: Colors.blueAccent.withOpacity(0.3),
-                                ),
-                              ),
-                            ],
-                            titlesData: FlTitlesData(
-                              bottomTitles: AxisTitles(
-                                sideTitles: SideTitles(showTitles: false),
-                              ),
-                              leftTitles: AxisTitles(
-                                sideTitles: SideTitles(showTitles: true),
-                              ),
-                            ),
-                            gridData: FlGridData(show: true),
-                          ),
-                        ),
-                ),
-                const SizedBox(height: 20),
-                Text(loc.temperature, style: Theme.of(context).textTheme.titleLarge),
-                SizedBox(
-                  height: 250,
-                  child: chartType == 'bar'
-                      ? BarChart(
-                          BarChartData(
-                            barGroups: [
-                              BarChartGroupData(
-                                x: 0,
-                                barRods: [
-                                  BarChartRodData(
-                                    toY: riego.ph?.toDouble() ?? 0,
-                                    width: 16,
-                                    color: Colors.greenAccent,
-                                  ),
-                                ],
-                              ),
-                            ],
-                            titlesData: FlTitlesData(
-                              bottomTitles: AxisTitles(
-                                sideTitles: SideTitles(showTitles: false),
-                              ),
-                              leftTitles: AxisTitles(
-                                sideTitles: SideTitles(showTitles: true),
-                              ),
-                            ),
-                            borderData: FlBorderData(show: false),
-                          ),
-                        )
-                      : LineChart(
-                          LineChartData(
-                            lineBarsData: [
-                              LineChartBarData(
-                                spots: [FlSpot(0, riego.ph?.toDouble() ?? 0)],
-                                isCurved: true,
-                                color: Colors.greenAccent,
-                                barWidth: 3,
-                                dotData: FlDotData(show: true),
-                                belowBarData: BarAreaData(
-                                  show: true,
-                                  color: Colors.greenAccent.withOpacity(0.2),
-                                ),
-                              ),
-                            ],
-                            titlesData: FlTitlesData(
-                              bottomTitles: AxisTitles(
-                                sideTitles: SideTitles(showTitles: false),
-                              ),
-                              leftTitles: AxisTitles(
-                                sideTitles: SideTitles(showTitles: true),
-                              ),
-                            ),
-                            gridData: FlGridData(show: true),
-                          ),
-                        ),
-                ),
-              ],
+    switch (chartType) {
+      case 'bar':
+        return BarChart(
+          BarChartData(
+            barGroups: spots
+                .map(
+                  (spot) => BarChartGroupData(
+                    x: spot.x.toInt(),
+                    barRods: [
+                      BarChartRodData(toY: spot.y, color: color, width: 16),
+                    ],
+                  ),
+                )
+                .toList(),
+            titlesData: FlTitlesData(
+              bottomTitles: AxisTitles(
+                sideTitles: SideTitles(showTitles: false),
+              ),
+              leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: true)),
             ),
+            borderData: FlBorderData(show: false),
           ),
         );
-      },
-    );
+      case 'radialBar':
+        final lastValue = spots.last.y;
+        return PieChart(
+          PieChartData(
+            centerSpaceRadius: 35,
+            sectionsSpace: 3,
+            sections: [
+              PieChartSectionData(
+                value: lastValue,
+                color: color,
+                radius: 55,
+                title: lastValue.toStringAsFixed(1),
+                titleStyle: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                ),
+              ),
+              PieChartSectionData(
+                value: 100 - lastValue,
+                color: Colors.grey.shade800,
+                radius: 55,
+                title: '',
+              ),
+            ],
+          ),
+        );
+      default:
+        return LineChart(
+          LineChartData(
+            lineBarsData: [
+              LineChartBarData(
+                spots: spots,
+                isCurved: true,
+                color: color,
+                barWidth: 3,
+                dotData: FlDotData(show: true),
+                belowBarData: BarAreaData(
+                  show: true,
+                  color: color.withOpacity(0.3),
+                ),
+              ),
+            ],
+            titlesData: FlTitlesData(
+              bottomTitles: AxisTitles(
+                sideTitles: SideTitles(showTitles: false),
+              ),
+              leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: true)),
+            ),
+            gridData: FlGridData(show: true),
+          ),
+        );
+    }
   }
 }

@@ -24,14 +24,6 @@ class Sensor(models.Model):
     def __str__(self):
         return f"{self.get_tipo_display()} - {self.valor} - {'Activo' if self.activo else 'Inactivo'}"
 
-class LecturaSensor(models.Model):
-    sensor = models.ForeignKey(Sensor, on_delete=models.CASCADE, related_name='lecturas')
-    valor = models.FloatField()
-    fecha_registro = models.DateTimeField(default=timezone.now)
-
-    def __str__(self):
-        return f'{self.sensor} - {self.valor} ({self.fecha_registro})'
-
 class Cultivo(models.Model):
     nombre_cultivo = models.CharField(max_length=100)
     tipo_cultivo = models.CharField(max_length=100)
@@ -42,6 +34,15 @@ class Cultivo(models.Model):
 
     def __str__(self):
         return f"{self.nombre_cultivo} ({self.tipo_cultivo})"
+
+class LecturaSensor(models.Model):
+    sensor = models.ForeignKey(Sensor, on_delete=models.CASCADE, related_name='lecturas')
+    cultivo = models.ForeignKey(Cultivo, on_delete=models.CASCADE, related_name='lecturas', null=True, blank=True)
+    valor = models.FloatField()
+    fecha_registro = models.DateTimeField(default=timezone.now)
+
+    def __str__(self):
+        return f'{self.sensor} - {self.valor} ({self.fecha_registro})'
 
 class ProgramacionRiego(models.Model):
     cultivo = models.ForeignKey(Cultivo, related_name='programaciones', on_delete=models.CASCADE, null=True, blank=True)
